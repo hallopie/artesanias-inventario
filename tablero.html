@@ -46,6 +46,22 @@ input.q{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:1
 #load{position:fixed;inset:0;background:rgba(15,23,42,.3);display:flex;align-items:center;justify-content:center;z-index:9}
 #load div{background:#fff;padding:16px 22px;border-radius:14px;font-weight:700}
 .err{background:var(--badb);color:var(--bad);border-radius:12px;padding:12px;margin-top:12px}
+
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:7px 12px;border-radius:8px;font-weight:600;color:var(--mut);font-size:13px;cursor:pointer}
+.seg button.on{background:#fff;color:var(--acc);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.vhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.vk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.vk div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.vk b{display:block;font-size:11px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.vk span{display:block;font-size:20px;font-weight:800;margin-top:2px}
+.vk small{color:var(--mut);font-size:11px}
+.dias{display:flex;align-items:flex-end;gap:4px;height:150px;padding:6px 0 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.dias .d{flex:1;min-width:18px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.dias .d i{display:block;width:100%;max-width:34px;background:var(--acc);border-radius:5px 5px 0 0;min-height:2px}
+.dlab{display:flex;gap:4px;font-size:10px;color:var(--mut);overflow-x:auto}
+.dlab span{flex:1;min-width:18px;text-align:center}
+h3{font-size:14px;margin:0 0 8px}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:10px 0 30px}
 </style>
 </head>
@@ -54,7 +70,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:10px 0 30px}
   <div><h1>Tablero · Artesanías</h1><small id="upd">Cargando…</small></div>
   <div class="ctrl">
     <select id="fT" onchange="pintar()"><option value="">Todas las tiendas</option></select>
-    <button onclick="cargar()">↻ Actualizar</button>
+    <button onclick="cargar();cargarVentas()">↻ Actualizar</button>
+    <button onclick="descargar()">⬇ Descargar Excel</button>
   </div>
 </div></header>
 <main>
@@ -62,7 +79,14 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:10px 0 30px}
   <section class="kpis" id="kpis"></section>
   <div class="grid">
     <div class="card full">
-      <h2>Por tienda</h2><p class="sub">Lo que hay hoy en cada tienda.</p>
+      <div class="vhead"><div><h2>Ventas</h2><p class="sub" style="margin:0">De Square, con corte cada noche. <span id="vRango"></span></p></div>
+        <div class="seg" id="vPer">
+          <button data-p="7" class="on">7 días</button><button data-p="30">30 días</button><button data-p="mes">Este mes</button><button data-p="mesant">Mes pasado</button>
+        </div></div>
+      <div id="vBox"><p class="sub">Cargando ventas…</p></div>
+    </div>
+    <div class="card full">
+      <h2>Inventario por tienda</h2><p class="sub">Lo que hay hoy en cada tienda.</p>
       <table id="tTiendas"></table>
     </div>
     <div class="card">
@@ -70,8 +94,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:10px 0 30px}
       <div id="cats"></div>
     </div>
     <div class="card">
-      <h2>Ventas</h2><p class="sub">Ventas del día, semana y mes por tienda.</p>
-      <div class="soon">Se activa al conectar Square.<br>Aquí verás cuánto vendiste, lo más vendido y qué conviene volver a pedir.</div>
+      <h2>Ventas por tienda</h2><p class="sub">En el periodo elegido arriba.</p>
+      <div id="vTiendas"></div>
     </div>
     <div class="card full">
       <h2>Por proveedor</h2><p class="sub">Piezas y valor por proveedor. En consignación, el valor a costo es lo que se le debe pagar al proveedor cuando se venda.</p>
@@ -132,6 +156,7 @@ function pintar(){
   $("cats").innerHTML=ce.length?ce.map(([k,v])=>`<div class="bar"><span class="l" title="${k}">${k}</span><span class="t"><i style="width:${Math.max(2,v/mx*100)}%"></i></span><span class="v">${m(v)}</span></div>`).join(""):'<p class="sub">Sin datos</p>';
   pintarProv(L);
   lowList=L.filter(x=>x.q<=1).sort((a,b)=>a.p.localeCompare(b.p)||a.c.localeCompare(b.c));pintarLow();
+  pintarVentas();
 }
 function pintarProv(L){
   L=L||D.filter(x=>!$("fT").value||x.tienda===$("fT").value);
@@ -145,7 +170,83 @@ function pintarLow(){
   const l=lowList.filter(x=>!q||(x.c+" "+x.nm+" "+x.p).toUpperCase().includes(q));
   $("tLow").innerHTML=l.length?`<thead><tr><th>Código</th><th>Producto</th><th>Proveedor</th><th>Tienda</th><th class="n">Piezas</th><th class="n">Precio</th></tr></thead><tbody>`+l.map(x=>`<tr><td><b>${x.c}</b></td><td>${x.nm}</td><td>${x.p}</td><td>${x.tienda}</td><td class="n low">${x.q}</td><td class="n">${m(x.pr)}</td></tr>`).join("")+"</tbody>":'<tr><td class="sub">Nada por acabarse.</td></tr>';
 }
-cargar();
+
+/* ---------- ventas ---------- */
+const CC={"A492C":600.0,"AA100C":200.0,"AA101C":300.0,"AA102C":120.0,"AA103C":65.0,"AA104C":65.0,"AA105C":800.0,"AA106C":40.0,"AA107C":180.0,"AA108C":100.0,"AA109C":130.0,"AA10C":2500.0,"AA110C":230.0,"AA111C":80.0,"AA112C":85.0,"AA113C":45.0,"AA114C":50.0,"AA115C":120.0,"AA116C":220.0,"AA117C":250.0,"AA118C":120.0,"AA119C":85.0,"AA11C":300.0,"AA120C":200.0,"AA121C":130.0,"AA122C":45.0,"AA123C":230.0,"AA124C":75.0,"AA125C":420.0,"AA126C":600.0,"AA127C":180.0,"AA128C":500.0,"AA129C":300.0,"AA12C":350.0,"AA130C":280.0,"AA131C":120.0,"AA132C":80.0,"AA133C":100.0,"AA134C":80.0,"AA135C":50.0,"AA136C":120.0,"AA137C":600.0,"AA138C":150.0,"AA139C":130.0,"AA13C":350.0,"AA140C":140.0,"AA141C":35.0,"AA142C":60.0,"AA143C":100.0,"AA144C":100.0,"AA145C":120.0,"AA146C":200.0,"AA147C":120.0,"AA148C":100.0,"AA149C":80.0,"AA14C":150.0,"AA150C":100.0,"AA151C":200.0,"AA152C":160.0,"AA153C":220.0,"AA154C":160.0,"AA155C":160.0,"AA156C":160.0,"AA157C":200.0,"AA158C":100.0,"AA159C":80.0,"AA15C":150.0,"AA160C":2000.0,"AA161C":50.0,"AA162C":80.0,"AA163C":80.0,"AA164C":220.0,"AA166C":160.0,"AA167C":200.0,"AA168C":150.0,"AA169C":50.0,"AA16C":150.0,"AA170C":80.0,"AA171C":85.0,"AA172C":100.0,"AA173C":60.0,"AA174C":80.0,"AA175C":50.0,"AA176C":60.0,"AA177C":80.0,"AA178C":70.0,"AA179C":250.0,"AA17C":45.0,"AA180C":2500.0,"AA181C":3500.0,"AA182C":50.0,"AA183C":200.0,"AA184C":1500.0,"AA185C":150.0,"AA186C":80.0,"AA187C":350.0,"AA188C":100.0,"AA189C":80.0,"AA18C":160.0,"AA190C":200.0,"AA191C":35.0,"AA192C":100.0,"AA193C":120.0,"AA194C":220.0,"AA195C":45.0,"AA196C":50.0,"AA197C":200.0,"AA198C":200.0,"AA199C":100.0,"AA19C":200.0,"AA1C":40.0,"AA200C":100.0,"AA201C":70.0,"AA202C":80.0,"AA203C":150.0,"AA204C":230.0,"AA205C":200.0,"AA206C":80.0,"AA208C":60.0,"AA20C":150.0,"AA210C":70.0,"AA211C":25.0,"AA214C":120.0,"AA216C":200.0,"AA217C":350.0,"AA218C":40.0,"AA21C":100.0,"AA220C":80.0,"AA222C":230.0,"AA223C":130.0,"AA224C":60.0,"AA225C":120.0,"AA226C":50.0,"AA228C":250.0,"AA229C":130.0,"AA22C":120.0,"AA23C":160.0,"AA24C":120.0,"AA25C":200.0,"AA26C":120.0,"AA27C":100.0,"AA28C":100.0,"AA29C":150.0,"AA2C":3000.0,"AA30C":150.0,"AA31C":150.0,"AA32C":40.0,"AA330C":80.0,"AA331C":150.0,"AA334C":100.0,"AA33C":300.0,"AA340C":130.0,"AA341C":150.0,"AA342C":150.0,"AA34C":280.0,"AA351C":100.0,"AA355C":80.0,"AA356C":150.0,"AA357C":100.0,"AA359C":180.0,"AA35C":200.0,"AA360C":120.0,"AA364C":500.0,"AA36C":50.0,"AA370C":250.0,"AA371C":150.0,"AA375C":130.0,"AA378C":150.0,"AA37C":120.0,"AA381C":100.0,"AA382C":130.0,"AA38C":70.0,"AA391C":40.0,"AA392C":40.0,"AA395C":2800.0,"AA396C":1500.0,"AA397C":300.0,"AA398C":300.0,"AA399C":250.0,"AA39C":280.0,"AA400C":180.0,"AA401C":250.0,"AA402C":200.0,"AA403C":120.0,"AA404C":100.0,"AA405C":180.0,"AA406C":150.0,"AA407C":200.0,"AA408C":150.0,"AA409C":200.0,"AA40C":300.0,"AA410C":60.0,"AA411C":180.0,"AA412C":250.0,"AA413C":150.0,"AA414C":1500.0,"AA415C":350.0,"AA416C":50.0,"AA417C":45.0,"AA41C":70.0,"AA420C":300.0,"AA421C":350.0,"AA422C":250.0,"AA427C":150.0,"AA429C":60.0,"AA42C":150.0,"AA432C":100.0,"AA433C":150.0,"AA434C":80.0,"AA43C":100.0,"AA440C":150.0,"AA441C":160.0,"AA442C":200.0,"AA443C":40.0,"AA446C":150.0,"AA447C":1500.0,"AA448C":100.0,"AA449C":1800.0,"AA44C":35.0,"AA450C":60.0,"AA454C":280.0,"AA455C":220.0,"AA456C":3500.0,"AA457C":45.0,"AA458C":1500.0,"AA459C":180.0,"AA45C":40.0,"AA46C":170.0,"AA470C":200.0,"AA471C":150.0,"AA473C":200.0,"AA474C":250.0,"AA475C":45.0,"AA477C":180.0,"AA478C":120.0,"AA479C":150.0,"AA47C":30.0,"AA480C":120.0,"AA481C":600.0,"AA482C":200.0,"AA483C":220.0,"AA484C":150.0,"AA485C":100.0,"AA486C":300.0,"AA487C":250.0,"AA488C":280.0,"AA489C":80.0,"AA48C":1000.0,"AA490C":45.0,"AA491C":120.0,"AA492C":120.0,"AA493C":260.0,"AA494C":70.0,"AA498C":300.0,"AA49C":900.0,"AA500C":250.0,"AA50C":60.0,"AA515C":70.0,"AA516C":95.0,"AA517C":200.0,"AA518C":45.0,"AA519C":120.0,"AA51C":100.0,"AA520C":100.0,"AA521C":50.0,"AA522C":65.0,"AA523C":350.0,"AA524C":100.0,"AA525C":2800.0,"AA526C":1700.0,"AA527C":1200.0,"AA528C":300.0,"AA529C":200.0,"AA52C":80.0,"AA530C":280.0,"AA531C":300.0,"AA532C":1700.0,"AA533C":220.0,"AA534C":600.0,"AA535C":180.0,"AA536C":80.0,"AA537C":80.0,"AA538C":90.0,"AA539C":150.0,"AA53C":50.0,"AA542C":200.0,"AA545C":100.0,"AA548C":80.0,"AA549C":400.0,"AA54C":60.0,"AA550C":500.0,"AA551C":220.0,"AA552C":220.0,"AA553C":220.0,"AA554C":4000.0,"AA555C":70.0,"AA55C":40.0,"AA56C":40.0,"AA57C":35.0,"AA58C":35.0,"AA59C":120.0,"AA60C":100.0,"AA61C":50.0,"AA62C":100.0,"AA63C":3000.0,"AA64C":2800.0,"AA65C":100.0,"AA66C":130.0,"AA67C":50.0,"AA68C":130.0,"AA69C":200.0,"AA6C":80.0,"AA70C":200.0,"AA71C":65.0,"AA72C":100.0,"AA73C":60.0,"AA74C":180.0,"AA75C":150.0,"AA76C":50.0,"AA77C":50.0,"AA78C":40.0,"AA79C":320.0,"AA7C":100.0,"AA80C":300.0,"AA81C":300.0,"AA82C":200.0,"AA83C":200.0,"AA84C":200.0,"AA85C":200.0,"AA86C":180.0,"AA87C":200.0,"AA88C":200.0,"AA89C":150.0,"AA8C":50.0,"AA90C":650.0,"AA91C":150.0,"AA92C":250.0,"AA93C":60.0,"AA94C":50.0,"AA95C":50.0,"AA96C":100.0,"AA98C":40.0,"AA99C":150.0,"AA9C":45.0,"ADF114C":130.0,"ADF115C":350.0,"ADF116C":350.0,"ADF117C":300.0,"ADF118C":300.0,"ADF119C":250.0,"ADF120C":300.0,"ADF121C":350.0,"ADF122C":200.0,"ADF123C":200.0,"ADF124C":200.0,"ADF125C":200.0,"ADF126C":200.0,"ADF127C":200.0,"ADF128C":500.0,"ADF16C":450.0,"ADF1C":300.0,"ADF24C":350.0,"ADF31C":300.0,"ADF35C":300.0,"ADF38C":200.0,"ADF49C":800.0,"ADF53C":450.0,"ADF57C":350.0,"ADF58C":450.0,"ADF60C":100.0,"ADF61C":100.0,"ADF62C":500.0,"ADF63C":250.0,"ADF64C":200.0,"ADF65C":450.0,"ADF66C":350.0,"ADF67C":250.0,"ADF68C":350.0,"ADF69C":180.0,"ADF70C":400.0,"ADF71C":250.0,"ADF72C":100.0,"ADF73C":500.0,"ADF74C":150.0,"ADF75C":300.0,"ADF76C":350.0,"ADF77C":350.0,"ADF78C":250.0,"ADF79C":300.0,"ADF80C":300.0,"ADF81C":300.0,"ADF82C":280.0,"ADF83C":250.0,"ADF84C":280.0,"ADF85C":250.0,"ADF86C":300.0,"ADF87C":280.0,"ADF88C":280.0,"ADF89C":300.0,"ADF8C":180.0,"ADF90C":280.0,"ADF91C":500.0,"ADF92C":150.0,"ADF93C":180.0,"ADF94C":300.0,"ADF95C":450.0,"ADF96C":230.0,"ADF97C":250.0,"ADF98C":250.0,"ADF99C":450.0,"AF64C":200.0,"AR100C":450.0,"AR101C":450.0,"AR102C":200.0,"AR104C":200.0,"AR105C":4000.0,"AR106C":3500.0,"AR107C":350.0,"AR114C":4500.0,"AR115C":3800.0,"AR116C":4500.0,"AR117C":3800.0,"AR118C":2500.0,"AR119C":1200.0,"AR120C":2200.0,"AR121C":1100.0,"AR122C":2200.0,"AR123C":250.0,"AR124C":150.0,"AR125C":220.0,"AR126C":250.0,"AR127C":150.0,"AR128C":45.0,"AR129C":50.0,"AR130C":230.0,"AR131C":150.0,"AR132C":220.0,"AR133C":350.0,"AR134C":1000.0,"AR135C":80.0,"AR138C":50.0,"AR13C":500.0,"AR1C":45.0,"AR21C":200.0,"AR22C":280.0,"AR23C":300.0,"AR24C":800.0,"AR25C":1500.0,"AR26C":2200.0,"AR27C":2800.0,"AR28C":3000.0,"AR29C":3500.0,"AR30C":4000.0,"AR31C":4500.0,"AR32C":250.0,"AR33C":250.0,"AR34C":300.0,"AR35C":280.0,"AR36C":150.0,"AR37C":180.0,"AR38C":170.0,"AR39C":500.0,"AR3C":190.0,"AR40C":45.0,"AR41C":3200.0,"AR42C":600.0,"AR43C":200.0,"AR44C":3500.0,"AR45C":3800.0,"AR46C":3200.0,"AR47C":2000.0,"AR48C":2500.0,"AR52C":300.0,"AR56C":400.0,"AR57C":280.0,"AR58C":140.0,"AR59C":100.0,"AR60C":220.0,"AR61C":800.0,"AR62C":1300.0,"AR63C":2500.0,"AR64C":400.0,"AR65C":450.0,"AR66C":1200.0,"AR67C":250.0,"AR68C":250.0,"AR69C":400.0,"AR70C":600.0,"AR71C":250.0,"AR72C":300.0,"AR73C":300.0,"AR74C":300.0,"AR75C":2800.0,"AR76C":2800.0,"AR77C":2000.0,"AR78C":3000.0,"AR79C":500.0,"AR80C":550.0,"AR81C":1000.0,"AR82C":1200.0,"AR83C":1500.0,"AR84C":2000.0,"AR85C":1500.0,"AR86C":900.0,"AR87C":80.0,"AR88C":50.0,"AR89C":150.0,"AR8C":40.0,"AR90C":45.0,"AR91C":45.0,"AR92C":600.0,"AR95C":45.0,"AR96C":2500.0,"AR97C":2200.0,"AR98C":1000.0,"AR99C":900.0,"ASJ125C":70.0,"ASJ127C":180.0,"CED105C":821.0,"CED106C":178.0,"CED107C":126.0,"DM1C":30.0,"DM2C":100.0,"DM3C":800.0,"DM4C":700.0,"H1C":50.0,"HJ64C":90.0,"HJC55C":130.0,"HJC56C":180.0,"HJC57C":50.0,"HJC58C":50.0,"HJC59C":50.0,"HJC60C":50.0,"HJC61C":50.0,"HJC63C":55.0,"HR1C":200.0,"HR2C":130.0,"HR3C":180.0,"HR4C":180.0,"HR6C":450.0,"JC13C":15.0,"JC1C":37.0,"JC20C":30.0,"JC21C":750.0,"JC4C":260.0,"JC5C":30.0,"JM54C":100.0,"JM55C":60.0,"K11C":350.0,"K13C":210.0,"K14C":70.0,"K15C":350.0,"K1C":320.0,"K2C":350.0,"K3C":380.0,"K4C":550.0,"K5C":300.0,"K7C":490.0,"LA10C":950.0,"LA11C":120.0,"LA12C":90.0,"LA1C":1500.0,"LA2C":1700.0,"LA3C":1500.0,"LA4C":450.0,"LA5C":300.0,"LA6C":500.0,"LA7C":2000.0,"LA8C":2000.0,"LA9C":950.0,"OAN100C":600.0,"OAN101C":180.0,"OAN102C":320.0,"OAN103C":350.0,"OAN104C":45.0,"OAN106C":70.0,"OAN107C":70.0,"OAN108C":100.0,"OAN111C":110.0,"OAN118C":350.0,"OAN121C":250.0,"OAN122C":250.0,"OAN124C":35.0,"OAN126C":250.0,"OAN127C":190.0,"OAN128C":350.0,"OAN12C":750.0,"OAN130C":300.0,"OAN131C":130.0,"OAN13C":750.0,"OAN141C":40.0,"OAN142C":50.0,"OAN14C":50.0,"OAN151C":200.0,"OAN152C":375.0,"OAN15C":450.0,"OAN163C":215.0,"OAN164C":165.0,"OAN166C":215.0,"OAN167C":858.0,"OAN168C":275.0,"OAN16C":450.0,"OAN170C":200.0,"OAN171C":550.0,"OAN172C":450.0,"OAN173C":550.0,"OAN174C":1300.0,"OAN175C":750.0,"OAN176C":380.0,"OAN177C":370.0,"OAN178C":450.0,"OAN179C":600.0,"OAN17C":700.0,"OAN180C":750.0,"OAN181C":550.0,"OAN182C":200.0,"OAN183C":370.0,"OAN186C":280.0,"OAN187C":600.0,"OAN188C":650.0,"OAN189C":480.0,"OAN18C":700.0,"OAN190C":250.0,"OAN191C":200.0,"OAN192C":750.0,"OAN193C":230.0,"OAN194C":560.0,"OAN195C":1100.0,"OAN196C":350.0,"OAN19C":90.0,"OAN1C":20.0,"OAN20C":300.0,"OAN21C":900.0,"OAN22C":500.0,"OAN23C":450.0,"OAN24C":450.0,"OAN25C":130.0,"OAN26C":450.0,"OAN27C":750.0,"OAN28C":750.0,"OAN29C":750.0,"OAN2C":35.0,"OAN30C":750.0,"OAN31C":750.0,"OAN32C":700.0,"OAN33C":700.0,"OAN34C":520.0,"OAN35C":1150.0,"OAN36C":450.0,"OAN37C":900.0,"OAN38C":290.0,"OAN3C":200.0,"OAN43C":180.0,"OAN44C":80.0,"OAN45C":450.0,"OAN46C":270.0,"OAN47C":130.0,"OAN48C":100.0,"OAN49C":440.0,"OAN4C":175.0,"OAN50C":250.0,"OAN51C":300.0,"OAN52C":200.0,"OAN53C":300.0,"OAN54C":650.0,"OAN55C":600.0,"OAN56C":800.0,"OAN57C":150.0,"OAN58C":25.0,"OAN59C":25.0,"OAN5C":215.0,"OAN60C":200.0,"OAN61C":150.0,"OAN63C":250.0,"OAN65C":220.0,"OAN66C":800.0,"OAN67C":250.0,"OAN68C":300.0,"OAN69C":270.0,"OAN6C":450.0,"OAN70C":120.0,"OAN71C":1800.0,"OAN72C":1300.0,"OAN73C":180.0,"OAN74C":25.0,"OAN76C":30.0,"OAN77C":40.0,"OAN78C":100.0,"OAN79C":1500.0,"OAN7C":90.0,"OAN80C":200.0,"OAN81C":250.0,"OAN83C":100.0,"OAN87C":715.0,"OAN88C":650.0,"OAN89C":110.0,"OAN8C":340.0,"OAN90C":90.0,"OAN92C":125.0,"OAN93C":188.0,"OAN94C":350.0,"OAN95C":150.0,"OAN96C":150.0,"OAN97C":374.0,"OAN99C":550.0,"OAN9C":320.0,"OS2C":60.0,"OS3C":70.0,"OS4C":80.0,"OS5C":590.0,"R10C":400.0,"R13C":225.0,"R14C":225.0,"R15C":350.0,"R16C":350.0,"R17C":1000.0,"R18C":18.0,"R19C":90.0,"R1C":60.0,"R21C":90.0,"R22C":320.0,"R23C":225.0,"R2C":65.0,"R3C":90.0,"R4C":80.0,"R5C":280.0,"R6C":375.0,"R7C":475.0,"R8C":140.0,"R9C":250.0,"S100C":250.0,"S101C":2000.0,"S102C":2500.0,"S103C":6000.0,"S104C":6000.0,"S105C":6000.0,"S106C":4000.0,"S107C":10000.0,"S108C":3500.0,"S109C":3000.0,"S10C":180.0,"S110C":90.0,"S111C":500.0,"S112C":450.0,"S113C":500.0,"S114C":250.0,"S115C":400.0,"S116C":12000.0,"S117C":6000.0,"S118C":300.0,"S119C":450.0,"S11C":200.0,"S120C":10000.0,"S121C":260.0,"S122C":400.0,"S123C":12000.0,"S124C":6000.0,"S125C":12000.0,"S126C":12000.0,"S127C":350.0,"S128C":600.0,"S129C":1500.0,"S12C":160.0,"S130C":800.0,"S131C":1000.0,"S132C":200.0,"S133C":150.0,"S134C":100.0,"S135C":400.0,"S136C":1000.0,"S138C":600.0,"S139C":700.0,"S13C":300.0,"S140C":380.0,"S141C":450.0,"S142C":500.0,"S143C":450.0,"S144C":450.0,"S145C":550.0,"S146C":15000.0,"S147C":230.0,"S148C":200.0,"S149C":150.0,"S14C":250.0,"S150C":10000.0,"S151C":700.0,"S152C":550.0,"S153C":400.0,"S154C":450.0,"S155C":400.0,"S156C":350.0,"S157C":380.0,"S158C":400.0,"S159C":400.0,"S15C":250.0,"S160C":90.0,"S161C":500.0,"S162C":350.0,"S163C":180.0,"S164C":150.0,"S165C":140.0,"S166C":450.0,"S167C":350.0,"S168C":90.0,"S169C":90.0,"S16C":250.0,"S170C":500.0,"S171C":12000.0,"S17C":250.0,"S18C":70.0,"S19C":140.0,"S1C":70.0,"S20C":190.0,"S21C":180.0,"S22C":250.0,"S23C":320.0,"S24C":130.0,"S25C":600.0,"S26C":400.0,"S27C":250.0,"S28C":350.0,"S29C":200.0,"S2C":60.0,"S30C":350.0,"S31C":450.0,"S32C":450.0,"S33C":450.0,"S34C":350.0,"S35C":1000.0,"S36C":1500.0,"S37C":220.0,"S38C":220.0,"S39C":400.0,"S3C":65.0,"S40C":350.0,"S41C":250.0,"S42C":4000.0,"S43C":2500.0,"S44C":5000.0,"S45C":5000.0,"S46C":7000.0,"S47C":9000.0,"S48C":3000.0,"S49C":4000.0,"S4C":80.0,"S50C":90.0,"S51C":220.0,"S52C":180.0,"S53C":80.0,"S54C":300.0,"S5C":180.0,"S67C":200.0,"S6C":180.0,"S74C":300.0,"S7C":100.0,"S81C":400.0,"S82C":350.0,"S83C":350.0,"S84C":250.0,"S85C":600.0,"S86C":250.0,"S8C":130.0,"S91C":80.0,"S92C":70.0,"S93C":150.0,"S94C":120.0,"S95C":280.0,"S96C":350.0,"S97C":220.0,"S98C":500.0,"S99C":450.0,"S9C":160.0}; // costo de productos en consignación (catálogo)
+let V=[],per="7";
+const ymd=x=>x.toLocaleDateString("sv",{timeZone:"America/Mexico_City"});
+const fd=s=>{const[y,mo,da]=s.split("-");return +da+" "+["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"][+mo-1]};
+function rango(p){
+  const hoy=new Date(ymd(new Date())+"T12:00:00"); const ayer=new Date(hoy); ayer.setDate(ayer.getDate()-1);
+  let a,b=ayer;
+  if(p==="7"){a=new Date(ayer);a.setDate(a.getDate()-6)}
+  else if(p==="30"){a=new Date(ayer);a.setDate(a.getDate()-29)}
+  else if(p==="mes"){a=new Date(hoy.getFullYear(),hoy.getMonth(),1,12);if(a>b)b=a}
+  else {a=new Date(hoy.getFullYear(),hoy.getMonth()-1,1,12);b=new Date(hoy.getFullYear(),hoy.getMonth(),0,12)}
+  return [ymd(a),ymd(b)];
+}
+async function cargarVentas(){
+  const [de,ha]=rango(per);
+  $("vRango").textContent="Del "+fd(de)+" al "+fd(ha)+".";
+  $("vBox").innerHTML='<p class="sub">Cargando ventas…</p>';
+  try{let regs=[],off="",i=0;
+    do{const d=await api({accion:"ventas",desde:de,hasta:ha,offset:off});regs=regs.concat(d.registros||[]);off=d.offset||"";i++}while(off&&i<20);
+    V=regs.map(r=>{let det=[];try{det=JSON.parse(r.Detalle||"[]")}catch(e){}
+      return {f:r.Fecha,tienda:r.Tienda,tk:+r.Tickets||0,pz:+r.Piezas||0,v:+r.Venta||0,det}});
+    V.de=de;V.ha=ha;pintarVentas();
+  }catch(e){$("vBox").innerHTML=`<div class="err">No se pudieron cargar las ventas: ${e.message}</div>`}
+}
+function pintarVentas(){
+  if(!V.de)return;
+  const ft=$("fT").value,L=V.filter(x=>!ft||x.tienda===ft);
+  const tv=sum(L,x=>x.v),tk=sum(L,x=>x.tk),tp=sum(L,x=>x.pz);
+  const costo=Object.assign({},CC);D.forEach(x=>{if(x.co)costo[x.c]=x.co});
+  let cons=0,sinCosto=0;const P={};
+  L.forEach(c=>c.det.forEach(it=>{
+    const k=it.c;const o=P[k]||(P[k]={c:k,n:it.n,q:0,t:0,ti:new Set()});o.q+=it.q;o.t+=it.t;o.ti.add(c.tienda);
+    if(/C$/.test(k)){if(costo[k])cons+=costo[k]*it.q;else sinCosto++}
+  }));
+  const dias=[];for(let x=new Date(V.de+"T12:00:00");ymd(x)<=V.ha;x.setDate(x.getDate()+1))dias.push(ymd(x));
+  const porDia={};L.forEach(c=>porDia[c.f]=(porDia[c.f]||0)+c.v);
+  const mx=Math.max(1,...dias.map(x=>porDia[x]||0));
+  const top=Object.values(P).sort((a,b)=>b.q-a.q||b.t-a.t).slice(0,15);
+  if(!L.length){$("vBox").innerHTML='<div class="soon">No hay ventas registradas en este periodo'+(ft?" para "+ft:"")+'.<br>Los cortes se guardan cada noche desde el 1 de diciembre.</div>';pintarVT(L);return}
+  $("vBox").innerHTML=`
+   <div class="vk">
+    <div><b>Venta</b><span>${m(tv)}</span><small>${dias.length} días</small></div>
+    <div><b>Tickets</b><span>${n(tk)}</span><small>${n(tk/dias.length)} por día</small></div>
+    <div><b>Piezas</b><span>${n(tp)}</span><small>${tk?(tp/tk).toFixed(1):0} por ticket</small></div>
+    <div><b>Ticket promedio</b><span>${m(tk?tv/tk:0)}</span><small>venta ÷ tickets</small></div>
+    <div><b>Consignación vendida</b><span style="color:var(--warn)">${m(cons)}</span><small>a costo, por pagar${sinCosto?" · "+sinCosto+" sin costo":""}</small></div>
+   </div>
+   <h3>Venta por día</h3>
+   <div class="dias">${dias.map(x=>`<div class="d" title="${fd(x)}: ${m(porDia[x]||0)}"><i style="height:${(porDia[x]||0)/mx*100}%"></i></div>`).join("")}</div>
+   <div class="dlab">${dias.map((x,i)=>`<span>${dias.length<=10||i%Math.ceil(dias.length/10)===0?fd(x):""}</span>`).join("")}</div>
+   <h3 style="margin-top:16px">Lo más vendido</h3>
+   <table><thead><tr><th>Código</th><th>Producto</th><th>Tienda</th><th class="n">Piezas</th><th class="n">Venta</th></tr></thead><tbody>
+   ${top.map(o=>`<tr><td><b>${o.c}</b></td><td>${o.n}</td><td>${[...o.ti].join(", ")}</td><td class="n">${n(o.q)}</td><td class="n">${m(o.t)}</td></tr>`).join("")}
+   </tbody></table>`;
+  pintarVT(L);
+}
+function pintarVT(L){
+  const T={};L.forEach(c=>{const o=T[c.tienda]||(T[c.tienda]={v:0,tk:0,pz:0});o.v+=c.v;o.tk+=c.tk;o.pz+=c.pz});
+  const tot=sum(Object.values(T),o=>o.v)||1;
+  const ts=TIENDAS.filter(t=>!$("fT").value||t===$("fT").value);
+  $("vTiendas").innerHTML=`<table><thead><tr><th>Tienda</th><th class="n">Tickets</th><th class="n">Piezas</th><th class="n">Venta</th><th class="n">%</th></tr></thead><tbody>`+
+   ts.map(t=>{const o=T[t];return o?`<tr><td><b>${t}</b></td><td class="n">${n(o.tk)}</td><td class="n">${n(o.pz)}</td><td class="n">${m(o.v)}</td><td class="n">${Math.round(o.v/tot*100)}%</td></tr>`:`<tr><td><b>${t}</b></td><td colspan="4" class="n" style="color:var(--mut)">Sin ventas en el periodo</td></tr>`}).join("")+"</tbody></table>";
+}
+$("vPer").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;per=b.dataset.p;[...$("vPer").children].forEach(x=>x.classList.toggle("on",x===b));cargarVentas()});
+function descargar(){
+  const ft=$("fT").value,L=D.filter(x=>!ft||x.tienda===ft);
+  if(!L.length){alert("No hay datos para descargar.");return}
+  const esc=v=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const cab=["Tienda","Código","Nombre","Proveedor","Tipo","Categoría","Piezas","Costo","Precio","Valor a costo","Valor a precio"];
+  const filas=L.slice().sort((a,b)=>a.tienda.localeCompare(b.tienda)||a.p.localeCompare(b.p)||a.c.localeCompare(b.c)).map(x=>[x.tienda,x.c,x.nm,x.p,x.t,x.cat,x.q,x.co,x.pr,x.q*x.co,x.q*x.pr]);
+  const csv="﻿"+[cab].concat(filas).map(r=>r.map(esc).join(",")).join("\r\n");
+  const b=new Blob([csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(b),a=document.createElement("a");
+  a.href=u;a.download=`Inventario_${(ft||"Todas").replace(/\s/g,"_")}_${new Date().toLocaleDateString("sv")}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500);
+}
+cargar();cargarVentas();
 </script>
 </body>
 </html>
