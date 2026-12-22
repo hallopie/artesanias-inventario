@@ -108,6 +108,7 @@ footer{text-align:center;font-size:12px;color:var(--mut);padding:18px 0 30px}
     <div><span class="cd" id="pCod"></span> <span id="pPills"></span></div>
     <div class="nm" id="pNom"></div>
     <div class="hint" id="pProv"></div>
+    <img id="pFoto" class="foto" alt="Foto del producto">
     <div class="kv">
       <div><b>Costo</b><span id="pCosto">—</span></div>
       <div><b>Precio</b><span id="pPrecio">—</span></div>
@@ -235,6 +236,7 @@ footer{text-align:center;font-size:12px;color:var(--mut);padding:18px 0 30px}
       <div id="edBMsg"></div>
     </div>
     <div id="edForm" class="card hidden">
+      <img id="edFoto" class="foto" alt="Foto del producto">
       <div><span class="cd" id="edTitCod" style="font-family:ui-monospace,Menlo,monospace;color:var(--acc);font-weight:700"></span></div>
       <label>Nombre</label><input id="edNom">
       <label>Categoría</label><input id="edCat" list="cats">
@@ -331,11 +333,13 @@ async function buscar(){
     nombre:f["Nombre"]||(loc&&loc[1])||"",categoria:f["Categoría"]||(loc&&loc[2])||"",
     proveedor:(loc&&loc[3])||"",tipo:(f["Tipo"]&&f["Tipo"].name)||f["Tipo"]||(loc&&{P:"Propio",C:"Consignación"}[loc[4]])||"",
     costo:f["Costo"]??(loc&&loc[5]),precio:f["Precio"]??(loc&&loc[6])};
+  const fo=Array.isArray(f["Foto"])&&f["Foto"][0];actual.foto=fo?((fo.thumbnails&&fo.thumbnails.large&&fo.thumbnails.large.url)||fo.url):"";
   const ex0=d.existencia&&d.existencia[0];existenciaActual=(ex0&&((ex0.fields||ex0)["Cantidad"]))||0;
   pintarProducto();
 }
 function pintarProducto(){
   const a=actual;
+  $("pFoto").style.display=a.foto?"block":"none";if(a.foto)$("pFoto").src=a.foto;else $("pFoto").removeAttribute("src");
   $("pCod").textContent=a.codigo;$("pNom").textContent=a.nombre||"(sin nombre)";
   $("pProv").textContent=a.proveedor?("Proveedor: "+a.proveedor):"";
   $("pPills").innerHTML=(a.tipo==="Propio"?'<span class="pill p">Propio</span>':a.tipo==="Consignación"?'<span class="pill c">Consignación</span>':"")+(a.repetido?'<span class="pill r">Código repetido</span>':"");
@@ -477,8 +481,13 @@ function bajarCSV(nombre,cab,filas){
   const b=new Blob([csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(b),a=document.createElement("a");
   a.href=u;a.download=nombre;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500);
 }
-function descargarInv(){
-  if(!inv||!inv.length){alert("Todavía no hay productos en esta tienda.");return}
+async function descargarInv(){
+  load(true,"Preparando Excel…");let todos=[];
+  try{let off="",v=0;do{const d=await api({accion:"inventario",tienda,ceros:"1",offset:off});todos=todos.concat(d.registros||[]);off=d.offset||"";v++}while(off&&v<30)}
+  catch(e){load(false);alert("No se pudo generar el Excel: "+e.message);return}
+  load(false);
+  const inv=todos.map(r=>({c:r["P Codigo"]||"",n:r["P Nombre"]||"",p:r["P Proveedor"]||"Sin proveedor",t:r["P Tipo"]||"",cat:r["P Categoria"]||"",co:+r["P Costo"]||0,pr:+r["P Precio"]||0,q:+r["Cantidad"]||0}));
+  if(!inv.length){alert("Todavía no hay productos en esta tienda.");return}
   const f=new Date().toLocaleDateString("sv");
   bajarCSV(`Inventario_${tienda.replace(/\s/g,"_")}_${f}.csv`,["Código","Nombre","Proveedor","Tipo","Categoría","Piezas","Costo","Precio","Valor a costo","Valor a precio"],
     inv.slice().sort((a,b)=>a.p.localeCompare(b.p)||a.c.localeCompare(b.c)).map(x=>[x.c,x.n,x.p,x.t,x.cat,x.q,x.co,x.pr,x.q*x.co,x.q*x.pr]));
@@ -521,6 +530,8 @@ async function edBuscar(){
     const pv=e["P Proveedor"];if(!prov&&pv)prov=Array.isArray(pv)?pv[0]:String(pv)});
   if(!prov&&loc)prov=loc[3]||"";
   edAct={codigo:c,nombre:f["Nombre"]||"",categoria:f["Categoría"]||"",tipo:(f["Tipo"]&&f["Tipo"].name)||f["Tipo"]||"",proveedor:prov,costo:f["Costo"],precio:f["Precio"],ex};
+  const efo=Array.isArray(f["Foto"])&&f["Foto"][0],eurl=efo?((efo.thumbnails&&efo.thumbnails.large&&efo.thumbnails.large.url)||efo.url):"";
+  $("edFoto").style.display=eurl?"block":"none";if(eurl)$("edFoto").src=eurl;else $("edFoto").removeAttribute("src");
   $("edTitCod").textContent=c;$("edNom").value=edAct.nombre;$("edCat").value=edAct.categoria;
   $("edTipo").value=edAct.tipo||(c.endsWith("C")?"Consignación":"Propio");
   const lista=edProvs.slice();if(prov&&!lista.includes(prov))lista.unshift(prov);
